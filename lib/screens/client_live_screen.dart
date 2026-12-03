@@ -133,7 +133,7 @@ class _ClientLiveScreenState extends State<ClientLiveScreen> {
                 small: true,
                 icon: c.live ? Icons.stop : Icons.fiber_manual_record,
                 face: c.live ? Retro.red : Retro.green,
-                side: c.live ? const Color(0xFF6A1A1A) : Retro.greenDark,
+                side: c.live ? Retro.red : Retro.greenDark,
                 onTap: () async {
                   if (c.live) {
                     if (await askConfirm(

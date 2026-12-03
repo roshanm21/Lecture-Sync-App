@@ -288,7 +288,7 @@ class _HostScreenState extends State<HostScreen> {
                 label: live ? 'Stop' : 'Start',
                 icon: live ? Icons.stop : Icons.fiber_manual_record,
                 face: live ? Retro.red : Retro.green,
-                side: live ? const Color(0xFF6A1A1A) : Retro.greenDark,
+                side: live ? Retro.red : Retro.greenDark,
                 onTap: () async {
                   if (live) {
                     if (await askConfirm(
@@ -332,7 +332,7 @@ class _HostScreenState extends State<HostScreen> {
             '${live ? ' ${fmtClock(h.elapsed)}' : ''} · ${h.clients} phones\n'
             'double-tap to wake',
             textAlign: TextAlign.center,
-            style: Retro.small(const Color(0xFF1C3A26)),
+            style: Retro.small(const Color(0xFF4A3E7A)),
           ),
         ),
       ),

@@ -47,10 +47,17 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.all(18),
             children: [
               const SizedBox(height: 18),
-              Text('LECTURE', style: Retro.h1().copyWith(fontSize: 26)),
-              Text('//SYNC',
-                  style: Retro.h1(Retro.green).copyWith(fontSize: 26)),
-              const SizedBox(height: 8),
+              RichText(
+                text: TextSpan(
+                  style: Retro.h1().copyWith(fontSize: 30),
+                  children: [
+                    const TextSpan(text: 'Lecture '),
+                    TextSpan(text: 'Sync', style: Retro.h1(Retro.green)
+                        .copyWith(fontSize: 30, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
               Text('offline live notes for the whole class',
                   style: Retro.small()),
               const SizedBox(height: 22),

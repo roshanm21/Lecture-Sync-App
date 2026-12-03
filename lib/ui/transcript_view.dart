@@ -155,26 +155,31 @@ class _TranscriptViewState extends State<TranscriptView> {
     final canEdit = widget.onEditSegment != null;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 8),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
       decoration: BoxDecoration(
-        color: seg.confirmed ? const Color(0xFF0A2412) : Retro.panel,
-        border: Border(
-          left: BorderSide(
-            color: seg.confirmed
-                ? Retro.glow
-                : seg.edited
-                    ? Retro.amber
-                    : Retro.greenDark,
-            width: 4,
-          ),
-        ),
+        color: seg.confirmed ? const Color(0xFFF1FBF8) : Retro.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Retro.line, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('[${fmtClock(seg.lStart)}]', style: Retro.small()),
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: seg.confirmed
+                      ? Retro.mint
+                      : seg.edited
+                          ? Retro.amber
+                          : Retro.line,
+                ),
+              ),
+              Text(fmtClock(seg.lStart), style: Retro.small()),
               const Spacer(),
               if (canEdit)
                 _iconBtn(Icons.edit, () => _editSentence(seg)),
@@ -212,7 +217,7 @@ class _TranscriptViewState extends State<TranscriptView> {
   Widget _partialRow() {
     if (!widget.live) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 8),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 6,

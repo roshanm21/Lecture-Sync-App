@@ -3,8 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
-/// Chunky 3D pixel button: a top face sitting on a darker "side" block.
-/// Pressing pushes the face down onto the side.
+/// Solid rounded button. Presses with a small scale, no 3D block.
+/// Same parameters as before so no screen needs editing: [side] is now the
+/// shadow tint rather than a visible side face.
 class RetroButton extends StatefulWidget {
   const RetroButton({
     super.key,
@@ -13,7 +14,7 @@ class RetroButton extends StatefulWidget {
     this.icon,
     this.face = Retro.green,
     this.side = Retro.greenDark,
-    this.textColor = Retro.bg,
+    this.textColor = Colors.white,
     this.expand = false,
     this.small = false,
   });
@@ -37,36 +38,13 @@ class _RetroButtonState extends State<RetroButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final depth = widget.small ? 4.0 : 6.0;
-    final face = enabled ? widget.face : const Color(0xFF1A2A1F);
-    final side = enabled ? widget.side : const Color(0xFF0D150F);
+    final face = enabled ? widget.face : Retro.panelHi;
     final fg = enabled ? widget.textColor : Retro.dim;
+    final light = face.computeLuminance() > 0.6;
     final pad = widget.small
-        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
-        : const EdgeInsets.symmetric(horizontal: 18, vertical: 16);
-
-    final content = Row(
-      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (widget.icon != null) ...[
-          Icon(widget.icon, color: fg, size: widget.small ? 16 : 20),
-          const SizedBox(width: 10),
-        ],
-        Flexible(
-          child: Text(
-            widget.label.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: Retro.pixel,
-              fontSize: widget.small ? 9 : 11,
-              color: fg,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
-    );
+        ? const EdgeInsets.symmetric(horizontal: 16, vertical: 11)
+        : const EdgeInsets.symmetric(horizontal: 22, vertical: 16);
+    final radius = BorderRadius.circular(widget.small ? 13 : 16);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -75,55 +53,65 @@ class _RetroButtonState extends State<RetroButton> {
       onTapUp: enabled
           ? (_) {
               setState(() => _down = false);
-              HapticFeedback.lightImpact();
+              HapticFeedback.selectionClick();
               widget.onTap!();
             }
           : null,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: depth),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // side / shadow block
-            Positioned.fill(
-              top: depth,
-              bottom: -depth,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: side,
-                  border: Border.all(color: Colors.black, width: 2),
+      child: AnimatedScale(
+        scale: _down ? 0.965 : 1,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: widget.expand ? double.infinity : null,
+          padding: pad,
+          decoration: BoxDecoration(
+            color: face,
+            borderRadius: radius,
+            border: light
+                ? Border.all(color: Retro.line, width: 1.4)
+                : null,
+            boxShadow: enabled && !light
+                ? [
+                    BoxShadow(
+                      color: widget.side.withOpacity(_down ? 0.16 : 0.30),
+                      blurRadius: _down ? 8 : 16,
+                      offset: Offset(0, _down ? 2 : 6),
+                    )
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, color: fg, size: widget.small ? 17 : 19),
+                const SizedBox(width: 9),
+              ],
+              Flexible(
+                child: Text(
+                  widget.label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: Retro.pixel,
+                    fontSize: widget.small ? 13 : 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                    color: fg,
+                  ),
                 ),
               ),
-            ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 50),
-              transform:
-                  Matrix4.translationValues(0, _down ? depth : 0, 0),
-              padding: pad,
-              decoration: BoxDecoration(
-                color: face,
-                border: Border.all(color: Colors.black, width: 2),
-              ),
-              foregroundDecoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                      color: Colors.white..withOpacity(0.25), width: 3),
-                  left: BorderSide(
-                      color: Colors.white..withOpacity(0.12), width: 3),
-                ),
-              ),
-              child: content,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Big hold-to-pause button.
-/// Hold = paused. Release = resume. Slide up while holding = lock paused;
-/// tap again to unlock.
+/// Big hold-to-pause control. Hold = paused, release = resume,
+/// slide up while holding = lock.
 class HoldPauseButton extends StatefulWidget {
   const HoldPauseButton({
     super.key,
@@ -150,7 +138,6 @@ class _HoldPauseButtonState extends State<HoldPauseButton> {
   void _down(PointerDownEvent e) {
     if (!widget.enabled) return;
     if (_locked) {
-      // tap while locked = unlock + resume
       setState(() => _locked = false);
       HapticFeedback.mediumImpact();
       widget.onResume();
@@ -174,82 +161,91 @@ class _HoldPauseButtonState extends State<HoldPauseButton> {
     if (!_holding) return;
     setState(() => _holding = false);
     if (!_locked) {
-      HapticFeedback.lightImpact();
+      HapticFeedback.selectionClick();
       widget.onResume();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pausedLook = widget.paused || _holding || _locked;
+    final active = widget.paused || _holding || _locked;
     final face = !widget.enabled
-        ? const Color(0xFF1A2A1F)
-        : pausedLook
+        ? Retro.panelHi
+        : active
             ? Retro.amber
             : Retro.green;
-    final side = pausedLook ? const Color(0xFF7A5A10) : Retro.greenDark;
+    final fg = widget.enabled ? Colors.white : Retro.dim;
     final label = _locked
-        ? 'LOCKED\nTAP TO RESUME'
+        ? 'Locked · tap to resume'
         : _holding
-            ? 'PAUSED\n(SLIDE UP TO LOCK)'
-            : 'HOLD TO\nSKIP AUDIO';
-    final pressed = _holding;
+            ? 'Paused · slide up to lock'
+            : 'Hold to skip audio';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_holding && !_locked)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text('▲ LOCK', style: Retro.h2(Retro.amber)),
+        AnimatedOpacity(
+          opacity: _holding && !_locked ? 1 : 0,
+          duration: const Duration(milliseconds: 150),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.keyboard_arrow_up,
+                    size: 18, color: Retro.amber),
+                Text('lock', style: Retro.small(Retro.amber)),
+              ],
+            ),
           ),
+        ),
         Listener(
           onPointerDown: _down,
           onPointerMove: _move,
           onPointerUp: _up,
           onPointerCancel: _up,
-          child: SizedBox(
-            width: 220,
-            height: 120,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 10,
-                  bottom: 0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: side,
-                      border: Border.all(color: Colors.black, width: 3),
+          child: AnimatedScale(
+            scale: _holding ? 0.97 : 1,
+            duration: const Duration(milliseconds: 110),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 215,
+              height: 104,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: face,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: widget.enabled
+                    ? [
+                        BoxShadow(
+                          color: (active ? Retro.amber : Retro.green)
+                              .withOpacity(_holding ? 0.18 : 0.34),
+                          blurRadius: _holding ? 10 : 22,
+                          offset: Offset(0, _holding ? 3 : 9),
+                        )
+                      ]
+                    : null,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(active ? Icons.pause_rounded : Icons.mic_rounded,
+                      color: fg, size: 30),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: Retro.pixel,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                      height: 1.25,
                     ),
                   ),
-                ),
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 60),
-                  left: 0,
-                  right: 0,
-                  top: pressed ? 10 : 0,
-                  bottom: pressed ? 0 : 10,
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: face,
-                      border: Border.all(color: Colors.black, width: 3),
-                    ),
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: Retro.pixel,
-                        fontSize: 11,
-                        height: 1.7,
-                        color: Retro.bg,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -258,14 +254,14 @@ class _HoldPauseButtonState extends State<HoldPauseButton> {
   }
 }
 
-/// Bordered pixel panel.
+/// Solid white card with a soft shadow and an optional small title.
 class RetroPanel extends StatelessWidget {
   const RetroPanel({
     super.key,
     required this.child,
     this.title,
-    this.padding = const EdgeInsets.all(14),
-    this.borderColor = Retro.greenDark,
+    this.padding = const EdgeInsets.all(16),
+    this.borderColor = Retro.line,
   });
 
   final Widget child;
@@ -275,63 +271,76 @@ class RetroPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // callers pass an accent colour to flag a panel; a neutral line colour
+    // means "no accent"
+    final accent = borderColor == Retro.line || borderColor == Retro.greenDark
+        ? null
+        : borderColor;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: Retro.panel,
-        border: Border.all(color: borderColor, width: 2),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+            color: accent == null ? Retro.line : accent.withOpacity(0.45),
+            width: 1.4),
         boxShadow: const [
-          BoxShadow(color: Retro.greenDeep, offset: Offset(4, 4)),
+          BoxShadow(
+            color: Color(0x146D4AFF),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          )
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
-            Container(
-              color: borderColor,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Text(title!.toUpperCase(), style: Retro.h2()),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  padding.left, padding.top, padding.right, 0),
+              child: Row(
+                children: [
+                  if (accent != null) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: accent, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      title!.toUpperCase(),
+                      style: Retro.h2(accent ?? Retro.dim),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          Padding(padding: padding, child: child),
+          Padding(
+            padding: title == null
+                ? padding
+                : EdgeInsets.fromLTRB(
+                    padding.left, 10, padding.right, padding.bottom),
+            child: child,
+          ),
         ],
       ),
     );
   }
 }
 
-/// Faint CRT scanlines drawn over a child.
+/// Was CRT scanlines. Kept so screens compile; now it just passes through.
 class Scanlines extends StatelessWidget {
   const Scanlines({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: IgnorePointer(child: CustomPaint(painter: _ScanPainter())),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
-class _ScanPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = Colors.black.withOpacity(0.18);
-    for (double y = 0; y < size.height; y += 3) {
-      canvas.drawRect(Rect.fromLTWH(0, y, size.width, 1), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Simple retro dialog that asks for text.
 Future<String?> askText(
   BuildContext context, {
   required String title,
@@ -350,7 +359,7 @@ Future<String?> askText(
         autofocus: true,
         maxLines: maxLines,
         style: Retro.body(),
-        cursorColor: Retro.glow,
+        cursorColor: Retro.green,
         decoration: InputDecoration(hintText: hint),
       ),
       actions: [
@@ -404,24 +413,29 @@ Widget retroDialog(
 }) {
   return Dialog(
     backgroundColor: Retro.panel,
-    shape: const RoundedRectangleBorder(
-      side: BorderSide(color: Retro.green, width: 2),
-      borderRadius: BorderRadius.zero,
-    ),
+    elevation: 0,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 26, vertical: 24),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title.toUpperCase(), style: Retro.h2()),
-          const SizedBox(height: 14),
-          Flexible(child: SingleChildScrollView(child: content)),
+          Text(title,
+              style: const TextStyle(
+                fontFamily: Retro.pixel,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: Retro.glow,
+              )),
           const SizedBox(height: 16),
+          Flexible(child: SingleChildScrollView(child: content)),
+          const SizedBox(height: 18),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 10,
-            runSpacing: 6,
+            runSpacing: 8,
             children: actions,
           ),
         ],
@@ -430,7 +444,7 @@ Widget retroDialog(
   );
 }
 
-/// Blinking cursor block for the "live" look.
+/// Soft pulsing caret shown at the end of the live transcript.
 class BlinkCursor extends StatefulWidget {
   const BlinkCursor({super.key});
   @override
@@ -440,8 +454,8 @@ class BlinkCursor extends StatefulWidget {
 class _BlinkCursorState extends State<BlinkCursor>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1000))
-    ..repeat();
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -451,11 +465,15 @@ class _BlinkCursorState extends State<BlinkCursor>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) => Opacity(
-        opacity: _c.value < 0.5 ? 1 : 0,
-        child: Container(width: 10, height: 18, color: Retro.glow),
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: Curves.easeInOut),
+      child: Container(
+        width: 9,
+        height: 19,
+        decoration: BoxDecoration(
+          color: Retro.green,
+          borderRadius: BorderRadius.circular(4),
+        ),
       ),
     );
   }
