@@ -1,0 +1,44 @@
+name: lecture_sync
+description: Offline live lecture transcription shared across a class group.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  sherpa_onnx: '>=1.10.0 <3.0.0'
+  record: ^5.2.1
+  just_audio: '>=0.9.36 <0.11.0'
+  sqflite: ^2.3.0
+  path_provider: ^2.1.0
+  path: ^1.9.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: 5.2.3
+  wakelock_plus: '>=1.1.0 <2.0.0'
+  share_plus: ^10.1.4
+  archive: '>=3.6.0 <5.0.0'
+
+dependency_overrides:
+  record_linux: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: '>=3.0.0 <6.0.0'
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/model/
+
+  fonts:
+    - family: PressStart
+      fonts:
+        - asset: assets/fonts/PressStart2P-Regular.ttf
+    - family: VT323
+      fonts:
+        - asset: assets/fonts/VT323-Regular.ttf
