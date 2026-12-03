@@ -226,6 +226,8 @@ class _SyncIntroState extends State<SyncIntro>
             return Opacity(
               opacity: 1 - out,
               child: Container(
+                width: double.infinity,
+                height: double.infinity,
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
