@@ -20,7 +20,9 @@ dependencies:
   mobile_scanner: 5.2.3
   wakelock_plus: '>=1.1.0 <2.0.0'
   share_plus: ^10.1.4
-  archive: '>=3.6.0 <5.0.0'
+  archive: '>=3.6.0 <5.0.0'  
+  syncfusion_flutter_pdf: 29.1.38  
+  file_picker: ^8.3.2  
 
 dependency_overrides:
   record_linux: ^1.1.0
