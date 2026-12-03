@@ -75,6 +75,20 @@ class ModelSpec {
 /// Same files are also in the GitHub release:
 /// https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
 final List<ModelSpec> builtInModels = [
+    ModelSpec(
+    id: 'en-indian',
+    name: 'Indian English (lectures)',
+    encoder: 'encoder-epoch-10-avg-5-chunk-64-left-256.int8.onnx',
+    decoder: 'decoder-epoch-10-avg-5-chunk-64-left-256.int8.onnx',
+    joiner: 'joiner-epoch-10-avg-5-chunk-64-left-256.int8.onnx',
+    modelType: 'zipformer2',
+    sizeMb: 71,
+    note: 'Trained on Indian English lectures. Best for your teachers.',
+    baseUrls: [
+      'https://huggingface.co/Akshatkasera007/STT-streaming-zipformer-indian-en/resolve/main/',
+      'https://hf-mirror.com/Akshatkasera007/STT-streaming-zipformer-indian-en/resolve/main/',
+    ],
+  ),
   ModelSpec(
     id: 'en-20m',
     name: 'English small 20M',
