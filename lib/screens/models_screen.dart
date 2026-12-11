@@ -14,16 +14,45 @@ class ModelsScreen extends StatefulWidget {
 }
 
 class _ModelsScreenState extends State<ModelsScreen> {
+  static const _deviceChannel =
+      MethodChannel('lecture_sync/device_capabilities');
   final s = Services.I;
   List<ModelSpec> _installed = [];
   String? _busyId;
   String _progress = '';
   double? _frac;
+  String? _recommendedId;
+  int? _physicalRamMb;
+  String? _deviceInfoError;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final info =
+          await _deviceChannel.invokeMapMethod<String, Object?>('memoryInfo');
+      final physicalRamMb = info?['totalRamMb'];
+      final isLowRamDevice = info?['isLowRamDevice'];
+      if (physicalRamMb is! int || isLowRamDevice is! bool) {
+        throw StateError('Android did not return valid memory information');
+      }
+      if (!mounted) return;
+      setState(() {
+        _physicalRamMb = physicalRamMb;
+        _recommendedId = recommendModelForDevice(
+          physicalRamMb: physicalRamMb,
+          isLowRamDevice: isLowRamDevice,
+        ).id;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deviceInfoError = '$e');
+    }
+    await _load();
   }
 
   Future<void> _load() async {
@@ -31,7 +60,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
     if (!mounted) return;
     setState(() => _installed = m);
     if (s.settings.defaultModelId == null && m.isNotEmpty) {
-      s.settings.defaultModelId = m.first.id;
+      s.settings.defaultModelId = m.any((model) => model.id == _recommendedId)
+          ? _recommendedId
+          : m.first.id;
       await s.saveSettings();
     }
   }
@@ -64,8 +95,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
 
   Future<void> _installPack() async {
     final url = await askText(context,
-        title: 'Teacher pack URL',
-        hint: 'https://.../folder-with-pack.json/');
+        title: 'Teacher pack URL', hint: 'https://.../folder-with-pack.json/');
     if (url == null || url.isEmpty) return;
     setState(() {
       _busyId = 'pack';
@@ -105,6 +135,18 @@ class _ModelsScreenState extends State<ModelsScreen> {
             'Download once with internet. After that everything runs offline.',
             style: Retro.small(),
           ),
+          if (_physicalRamMb != null)
+            Text(
+              'Detected RAM: ${(_physicalRamMb! / 1024).toStringAsFixed(1)} GB. '
+              'Recommended: ${builtInModels.firstWhere((m) => m.id == _recommendedId).name}.',
+              style: Retro.small(Retro.greenDark),
+            ),
+          if (_deviceInfoError != null)
+            Text(
+              'Could not detect this phone’s RAM: $_deviceInfoError. '
+              'Choose a model manually.',
+              style: Retro.small(Retro.amber),
+            ),
           const SizedBox(height: 14),
           if (_busyId != null)
             RetroPanel(
@@ -125,7 +167,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
             ),
           for (final m in builtInModels)
             RetroPanel(
-              title: '${m.name} · ~${m.sizeMb} MB',
+              title: '${m.name} · ~${m.sizeMb} MB'
+                  '${m.id == _recommendedId ? ' · recommended' : ''}',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

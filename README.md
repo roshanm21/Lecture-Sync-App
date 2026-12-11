@@ -99,7 +99,9 @@ flutter build appbundle --release
 ## First run
 
 1. **MODELS** → download a speech model (needs internet, this once).
-   Choose one of the available English streaming models.
+   The app recommends a model based on the phone's RAM: 20M INT8 for low-memory
+   phones, 70M INT8 for mid-range phones, and 70M full precision for phones
+   with at least 8 GB RAM. These are recommendations; performance varies by device.
 2. **TEACHERS** → rename the slots to your teachers.
 3. For each teacher, **Add from book (PDF)** → pick their textbook. The app
    pulls out the subject's technical words so the model expects them.

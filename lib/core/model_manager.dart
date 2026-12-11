@@ -91,7 +91,7 @@ final List<ModelSpec> builtInModels = [
   ),
   ModelSpec(
     id: 'en-70m',
-    name: 'English medium',
+    name: 'English medium · INT8',
     encoder: 'encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx',
     decoder: 'decoder-epoch-99-avg-1-chunk-16-left-128.onnx',
     joiner: 'joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx',
@@ -103,7 +103,34 @@ final List<ModelSpec> builtInModels = [
       'https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/main/',
     ],
   ),
+  ModelSpec(
+    id: 'en-70m-fp32',
+    name: 'English medium · Full precision',
+    encoder: 'encoder-epoch-99-avg-1-chunk-16-left-128.onnx',
+    decoder: 'decoder-epoch-99-avg-1-chunk-16-left-128.onnx',
+    joiner: 'joiner-epoch-99-avg-1-chunk-16-left-128.onnx',
+    modelType: 'zipformer2',
+    sizeMb: 255,
+    note: 'Full-precision 70M model. Largest download; recommended only for '
+        'phones with at least 8 GB RAM.',
+    baseUrls: [
+      'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/main/',
+      'https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/main/',
+    ],
+  ),
 ];
+
+ModelSpec recommendModelForDevice({
+  required int physicalRamMb,
+  required bool isLowRamDevice,
+}) {
+  final recommendedId = isLowRamDevice || physicalRamMb < 4096
+      ? 'en-20m'
+      : physicalRamMb < 8192
+          ? 'en-70m'
+          : 'en-70m-fp32';
+  return builtInModels.firstWhere((model) => model.id == recommendedId);
+}
 
 /// Paths of an installed model, ready to hand to sherpa-onnx.
 class InstalledModel {
