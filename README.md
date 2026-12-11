@@ -2,8 +2,8 @@
 
 # Lecture Sync
 
-Live lecture transcription for a whole class, running **entirely offline** on
-ordinary Android phones.
+Live lecture transcription for a whole class, running **on-device by default**
+on ordinary Android phones.
 
 One phone sits under the teacher's desk and listens. Every student's phone
 shows the words as they are spoken. Anyone can fix a mistake, and the app
@@ -18,13 +18,13 @@ Built for a classroom with no Wi-Fi, no data, and old phones.
 
 | | |
 | --- | --- |
-| **Offline** | Speech recognition runs on the phone. Internet is needed once, to download the model. |
+| **Offline** | Speech recognition runs on the phone by default. Internet is needed to download models. |
 | **Live** | Words appear as the teacher speaks, each tagged with its time. |
 | **Shared** | Students join over the host phone's hotspot by scanning a QR code. |
 | **Replayable** | Tap any word to hear that moment of the lecture again. |
 | **Learns** | Corrections become boosted words and auto-fixes, per teacher. |
-| **Skips** | Hold the pause button through off-topic talk; it is never recorded. |
-| **Private** | Nothing leaves the phones. Audio is deleted the next day. |
+| **Skips** | Hold the pause button to stop recording during off-topic talk. |
+| **Private by default** | Audio stays on-device unless you configure an online transcription endpoint. Audio is deleted the next day. |
 
 ## Requirements
 
@@ -87,12 +87,19 @@ flutter build apk --release --split-per-abi
 ```
 
 Install `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`.
+For the latest published release APK, see
+[GitHub Releases](https://github.com/roshanm21/Lecture-Sync-App/releases/latest).
+
+To build the release app bundle for Google Play:
+
+```bash
+flutter build appbundle --release
+```
 
 ## First run
 
 1. **MODELS** → download a speech model (needs internet, this once).
-   Pick **Indian English (lectures)** if your teachers speak Indian English —
-   it roughly halves the error rate compared with the general English models.
+   Choose one of the available English streaming models.
 2. **TEACHERS** → rename the slots to your teachers.
 3. For each teacher, **Add from book (PDF)** → pick their textbook. The app
    pulls out the subject's technical words so the model expects them.
@@ -120,7 +127,7 @@ upgrade available.
 ```
 Host phone (under the desk)                 Student phones
 ───────────────────────────                 ──────────────
-mic → 2 s buffer → sherpa-onnx ─── words ──▶ live transcript
+mic → sherpa-onnx ─── words ──▶ live transcript
           │                                 tap word → replay
    audio saved (mu-law)         ◀── edits ── fix a word / ✓ a sentence
           │
@@ -134,15 +141,18 @@ mic → 2 s buffer → sherpa-onnx ─── words ──▶ live transcript
   No server, no internet.
 - **Storage**: SQLite for text, raw mu-law for audio (about 58 MB per hour),
   deleted the next day.
-- **Hold-to-pause**: audio is held for 2 seconds before being written, so
-  pressing the button also removes the 2 seconds before you reacted.
+- **Hold-to-pause**: captured audio is processed immediately; pausing stops
+  new capture and closes the current sentence without discarding buffered audio.
+- **Online transcription**: Settings can optionally send each completed WAV
+  sentence to a configured endpoint using multipart field `audio`; the endpoint
+  must return JSON containing a string `text` field.
 
 ## Making it more accurate
 
 Three levers, in the order worth pulling:
 
-1. **Use the Indian English model.** Trained on Indian lecture audio. Biggest
-   single improvement, takes a minute.
+1. **Choose the best available English model.** MODELS lists the installed
+   sherpa-onnx streaming models.
 2. **Feed each teacher's textbook.** TEACHERS → Add from book (PDF). Keep the
    list to a few hundred genuinely technical terms — boosting ordinary English
    causes false matches.

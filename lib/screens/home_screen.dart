@@ -8,6 +8,7 @@ import 'host_screen.dart';
 import 'join_screen.dart';
 import 'lectures_screen.dart';
 import 'models_screen.dart';
+import 'settings.dart';
 import 'teachers_screen.dart';
 import 'training_screen.dart';
 
@@ -131,6 +132,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 side: Retro.greenDeep,
                 textColor: Retro.glow,
                 onTap: () => _go(const TrainingScreen()),
+              ),
+              const SizedBox(height: 10),
+              RetroButton(
+                label: 'Settings',
+                small: true,
+                expand: true,
+                face: Retro.panelHi,
+                side: Retro.greenDeep,
+                textColor: Retro.glow,
+                onTap: () => _go(const SettingsScreen()),
               ),
               const SizedBox(height: 30),
               Text(

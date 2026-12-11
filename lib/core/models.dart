@@ -52,7 +52,7 @@ class Segment {
   double lStart;
   double lEnd;
 
-  /// Position inside the saved (trimmed) audio file, in seconds.
+  /// Position inside the full saved lecture audio file, in seconds.
   double aStart;
   double aEnd;
 

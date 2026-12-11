@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:sherpa_onnx/sherpa_onnx.dart' as so;
 
@@ -9,15 +11,23 @@ bool _bindingsReady = false;
 
 /// Thin wrapper around a sherpa-onnx streaming recognizer.
 class AsrEngine {
-  AsrEngine._(this._rec, this.modelId);
+  AsrEngine._(this._rec, this.modelId, this.onlineModelEndpoint);
 
   final so.OnlineRecognizer _rec;
   final String modelId;
+  final String onlineModelEndpoint;
   so.OnlineStream? _stream;
   String _hotwords = '';
 
   static AsrEngine create(InstalledModel m,
-      {int threads = 2, double hotwordScore = 2.0}) {
+      {int threads = 2,
+      double hotwordScore = 2.0,
+      String? onlineModelEndpoint,
+      String? offlineModelId}) {
+    if (offlineModelId != null && offlineModelId != m.spec.id) {
+      throw ArgumentError.value(
+          offlineModelId, 'offlineModelId', 'does not match the loaded model');
+    }
     if (!_bindingsReady) {
       so.initBindings();
       _bindingsReady = true;
@@ -46,7 +56,8 @@ class AsrEngine {
       rule3MinUtteranceLength: 15,
       hotwordsScore: hotwordScore,
     );
-    return AsrEngine._(so.OnlineRecognizer(config), m.spec.id);
+    return AsrEngine._(so.OnlineRecognizer(config), m.spec.id,
+        onlineModelEndpoint ?? '');
   }
 
   /// Hotwords are applied when a new stream starts (every segment),
@@ -94,6 +105,54 @@ class AsrEngine {
     _stream?.free();
     _stream = null;
     _rec.free();
+  }
+
+  /// Sends one complete WAV segment to the configured multipart transcription
+  /// endpoint, which must return a JSON object with a string `text` field.
+  Future<String> transcribeOnline(Uint8List wavBytes) async {
+    final uri = Uri.tryParse(onlineModelEndpoint);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        !const {'http', 'https'}.contains(uri.scheme)) {
+      throw const FormatException('Invalid transcription endpoint URL');
+    }
+
+    final boundary =
+        'lecture-sync-${DateTime.now().microsecondsSinceEpoch}';
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.contentType = ContentType(
+        'multipart',
+        'form-data',
+        parameters: {'boundary': boundary},
+      );
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.add(utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="audio"; filename="segment.wav"\r\n'
+        'Content-Type: audio/wav\r\n\r\n',
+      ));
+      request.add(wavBytes);
+      request.add(utf8.encode('\r\n--$boundary--\r\n'));
+      final response = await request.close().timeout(const Duration(minutes: 2));
+      final body = await utf8.decoder.bind(response).join();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException(
+          'Transcription endpoint returned HTTP ${response.statusCode}: $body',
+          uri: uri,
+        );
+      }
+
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic> || decoded['text'] is! String) {
+        throw const FormatException(
+            'Transcription endpoint response must contain a string "text" field');
+      }
+      return (decoded['text'] as String).trim();
+    } finally {
+      client.close(force: true);
+    }
   }
 
   /// BPE tokens ("▁PHO", "TO", ...) -> words with start/end times.

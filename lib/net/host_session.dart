@@ -1,9 +1,10 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -12,6 +13,7 @@ import '../core/audio_store.dart';
 import '../core/learning.dart';
 import '../core/models.dart';
 import '../core/services.dart';
+import '../core/text_cleanup.dart';
 import 'group_net.dart';
 
 enum HostState { idle, starting, standby, live }
@@ -46,15 +48,13 @@ class HostSession extends ChangeNotifier {
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _micSub;
   final Stopwatch _clock = Stopwatch();
-  final Queue<_Chunk> _buf = Queue();
-  int _bufSamples = 0;
+  Future<void> _pendingFinishes = Future<void>.value();
   List<Rule> _rules = [];
   int _nextIdx = 0;
   double? _segLStart;
   double _segAStart = 0;
   String _lastPartial = '';
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _processing = false;
 
   bool isLiveLecture(String uid) =>
       state == HostState.live && lecture?.uid == uid;
@@ -71,14 +71,20 @@ class HostSession extends ChangeNotifier {
     state = HostState.starting;
     notifyListeners();
     try {
-      final m = await s.models.get(t.modelId ?? s.settings.defaultModelId);
+      final modelId = t.modelId ??
+          (s.settings.offlineModelId.isNotEmpty
+              ? s.settings.offlineModelId
+              : s.settings.defaultModelId);
+      final m = await s.models.get(modelId);
       if (m == null) {
         throw Exception('No speech model installed. Open MODELS first.');
       }
       _engine?.dispose();
       _engine = AsrEngine.create(m,
           threads: s.settings.threads,
-          hotwordScore: s.settings.hotwordScore);
+          hotwordScore: s.settings.hotwordScore,
+          onlineModelEndpoint: s.settings.onlineModelEndpoint,
+          offlineModelId: m.spec.id);
       teacher = t;
       _rules = await s.db.rules(t.id, minCount: s.settings.ruleThreshold);
       _engine!.setHotwords(t.hotwords);
@@ -136,8 +142,7 @@ class HostSession extends ChangeNotifier {
     partial = [];
     _nextIdx = 0;
     _segLStart = null;
-    _buf.clear();
-    _bufSamples = 0;
+    _pendingFinishes = Future<void>.value();
     paused = false;
     _rules = await s.db.rules(t.id, minCount: s.settings.ruleThreshold);
     _engine!.setHotwords((await s.db.teacher(t.id))?.hotwords ?? t.hotwords);
@@ -170,13 +175,6 @@ class HostSession extends ChangeNotifier {
     } catch (_) {}
     await _rec?.dispose();
     _rec = null;
-    if (!paused) {
-      while (_buf.isNotEmpty) {
-        _process(_buf.removeFirst());
-      }
-    }
-    _buf.clear();
-    _bufSamples = 0;
     await _finishSegment();
     _clock.stop();
     await _audio?.close();
@@ -192,14 +190,11 @@ class HostSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Hold-to-pause pressed: drop the look-back buffer (the last ~2 s,
-  /// which usually already contains the off-topic talk) and close the
-  /// current sentence.
+  /// Hold-to-pause pressed: stop processing new audio and close the current
+  /// sentence. Samples already received are retained.
   Future<void> pause() async {
     if (state != HostState.live || paused) return;
     paused = true;
-    _buf.clear();
-    _bufSamples = 0;
     await _finishSegment();
     server.broadcast(_stateMsg());
     notifyListeners();
@@ -230,20 +225,7 @@ class HostSession extends ChangeNotifier {
     if (state != HostState.live || paused) return; // paused audio is thrown away
     final pcm = bytesToInt16(data);
     if (pcm.isEmpty) return;
-    _buf.add(_Chunk(pcm, elapsed - pcm.length / 16000.0));
-    _bufSamples += pcm.length;
-    final delay = s.settings.lookBack ? 32000 : 0; // 2 s at 16 kHz
-    if (_processing) return;
-    _processing = true;
-    try {
-      while (_bufSamples > delay && _buf.isNotEmpty) {
-        final c = _buf.removeFirst();
-        _bufSamples -= c.pcm.length;
-        _process(c);
-      }
-    } finally {
-      _processing = false;
-    }
+    _process(_Chunk(pcm, elapsed - pcm.length / 16000.0));
   }
 
   void _process(_Chunk c) {
@@ -281,37 +263,115 @@ class HostSession extends ChangeNotifier {
     }
   }
 
-  Future<void> _finishSegment() async {
+  Future<void> _finishSegment() {
     final engine = _engine;
     final l = lecture;
     final lStart = _segLStart;
-    if (engine == null || l == null) return;
+    if (engine == null || l == null) return _pendingFinishes;
     var words = engine.currentWords();
     engine.setHotwords(teacher?.hotwords ?? const []);
     engine.endSegment();
     _segLStart = null;
     partial = [];
     _lastPartial = '';
-    if (words.isEmpty || lStart == null) {
+    final online = s.settings.onlineModelEndpoint.trim();
+    if ((words.isEmpty && online.isEmpty) || lStart == null) {
+      notifyListeners();
+      return _pendingFinishes;
+    }
+    final aStart = _segAStart;
+    final aEnd = _audio?.seconds ??
+        (aStart + (words.isEmpty ? 0.0 : words.last.end));
+    _pendingFinishes = _pendingFinishes.then((_) => _emitSegment(
+          engine: engine,
+          lecture: l,
+          words: words,
+          lStart: lStart,
+          aStart: aStart,
+          aEnd: aEnd,
+          online: online,
+        ));
+    return _pendingFinishes;
+  }
+
+  Future<void> _emitSegment({
+    required AsrEngine engine,
+    required Lecture lecture,
+    required List<Word> words,
+    required double lStart,
+    required double aStart,
+    required double aEnd,
+    required String online,
+  }) async {
+    String transcript;
+    try {
+      if (online.isNotEmpty) {
+        final audioPath = lecture.audioPath;
+        if (audioPath == null) {
+          throw StateError('Lecture audio file is unavailable');
+        }
+        final temp = await getTemporaryDirectory();
+        final wav = await AudioStore.extractWav(
+          audioPath,
+          aStart,
+          aEnd,
+          p.join(temp.path, 'transcription_${lecture.uid}_$_nextIdx.wav'),
+        );
+        if (wav == null) {
+          throw StateError('Could not prepare the audio for transcription');
+        }
+        try {
+          transcript = await engine.transcribeOnline(await wav.readAsBytes());
+        } finally {
+          if (await wav.exists()) await wav.delete();
+        }
+      } else {
+        words = applyRules(words, _rules);
+        transcript = words.map((w) => w.text).join(' ');
+      }
+    } catch (e) {
+      error = 'Transcription failed: $e';
       notifyListeners();
       return;
     }
-    words = applyRules(words, _rules);
-    final aEnd = _audio?.seconds ?? (_segAStart + words.last.end);
-    final seg = Segment(
-      lectureUid: l.uid,
-      idx: _nextIdx++,
-      lStart: lStart,
-      lEnd: lStart + (aEnd - _segAStart),
-      aStart: _segAStart,
-      aEnd: aEnd,
-      words: words,
+
+    final sentences = cleanAndSplit(
+      transcript,
+      const CleanupOptions(
+        splitSentences: true,
+        removeRepeats: true,
+        removeFillers: true,
+      ),
+      sourceWords: online.isEmpty ? words : const [],
+      duration: aEnd - aStart,
     );
-    segments.add(seg);
-    server.broadcast({'t': 'segment', 'seg': seg.toJson()});
+    for (final sentence in sentences) {
+      if (online.isNotEmpty) {
+        applyRules(sentence, _rules);
+      }
+      if (sentence.isEmpty) continue;
+      final seg = Segment(
+        lectureUid: lecture.uid,
+        idx: _nextIdx++,
+        lStart: lStart + sentence.first.start,
+        lEnd: lStart + sentence.last.end,
+        aStart: aStart,
+        aEnd: aEnd,
+        words: sentence,
+      );
+      segments.add(seg);
+      server.broadcast({'t': 'segment', 'seg': seg.toJson()});
+      try {
+        await s.db.upsertSegment(seg);
+      } catch (e) {
+        error = 'Could not save transcript segment: $e';
+        notifyListeners();
+        return;
+      }
+    }
+    error = null;
     server.broadcast({'t': 'partial', 'text': ''});
     notifyListeners();
-    await s.db.upsertSegment(seg);
   }
 
   // -------------------------------------------------------------- edits

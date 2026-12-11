@@ -13,39 +13,10 @@ import 'db.dart';
 import 'learning.dart';
 import 'model_manager.dart';
 import 'models.dart';
+import 'settings.dart';
 
-class Settings {
-  String? defaultModelId;
-  int threads = 2;
-  bool lookBack = true; // 2 s delay buffer, dropped when pause is pressed
-  double hotwordScore = 2.0;
-  int ruleThreshold = 2; // same correction this many times -> auto-fix
-  int port = 8765;
-  String userName = '';
-
-  Map<String, dynamic> toJson() => {
-        'defaultModelId': defaultModelId,
-        'threads': threads,
-        'lookBack': lookBack,
-        'hotwordScore': hotwordScore,
-        'ruleThreshold': ruleThreshold,
-        'port': port,
-        'userName': userName,
-      };
-
-  void load(Map<String, dynamic> j) {
-    defaultModelId = j['defaultModelId'] as String?;
-    threads = (j['threads'] as num?)?.toInt() ?? threads;
-    lookBack = (j['lookBack'] as bool?) ?? lookBack;
-    hotwordScore = (j['hotwordScore'] as num?)?.toDouble() ?? hotwordScore;
-    ruleThreshold = (j['ruleThreshold'] as num?)?.toInt() ?? ruleThreshold;
-    port = (j['port'] as num?)?.toInt() ?? port;
-    userName = (j['userName'] as String?) ?? userName;
-  }
-}
-
-/// App-wide services. Everything is local; nothing needs internet except the
-/// one-time model download.
+/// App-wide services. Internet is used for model downloads and optional online
+/// transcription.
 class Services {
   Services._(this.db, this.models, this.support, this.docs);
 

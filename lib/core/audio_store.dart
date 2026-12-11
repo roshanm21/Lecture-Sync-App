@@ -12,7 +12,7 @@ class AudioStore {
   RandomAccessFile? _raf;
   int _samples = 0;
 
-  /// Seconds written so far (= current position in the trimmed audio).
+  /// Seconds written so far (= current position in the full lecture audio).
   double get seconds => _samples / sampleRate;
 
   Future<void> open() async {

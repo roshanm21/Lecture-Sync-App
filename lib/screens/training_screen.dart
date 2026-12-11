@@ -104,8 +104,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   Future<void> _cleanExported() async {
-    if (!await askConfirm(context, 'Free space',
-        'Delete clips that were already exported?')) {
+    if (!await askConfirm(
+        context, 'Free space', 'Delete clips that were already exported?')) {
       return;
     }
     final rows = await s.db.exportedClips();
@@ -168,14 +168,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _switch('2 s look-back (pause also removes the last 2 s)',
-                    st.lookBack, (v) => st.lookBack = v),
-                _stepper('CPU threads', st.threads, 1, 4,
-                    (v) => st.threads = v),
-                _stepper('Auto-fix after N same corrections',
-                    st.ruleThreshold, 1, 5, (v) => st.ruleThreshold = v),
-                _stepper('Group port', st.port, 8000, 9000,
-                    (v) => st.port = v,
+                _stepper(
+                    'CPU threads', st.threads, 1, 4, (v) => st.threads = v),
+                _stepper('Auto-fix after N same corrections', st.ruleThreshold,
+                    1, 5, (v) => st.ruleThreshold = v),
+                _stepper('Group port', st.port, 8000, 9000, (v) => st.port = v,
                     step: 1),
                 Text('Changes apply next time desk mode opens.',
                     style: Retro.small()),
@@ -184,22 +181,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _switch(String label, bool v, void Function(bool) set) {
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: Retro.body(Retro.glow, 20))),
-        Switch(
-          value: v,
-          onChanged: (nv) async {
-            set(nv);
-            await s.saveSettings();
-            setState(() {});
-          },
-        ),
-      ],
     );
   }
 
